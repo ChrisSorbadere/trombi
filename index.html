@@ -129,6 +129,7 @@ textarea{font:inherit;width:100%;padding:10px 12px;border-radius:12px;border:2px
 .etxt{margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere}
 .prot h3{font-size:1rem}.prot p{margin:0}.pul{margin:0;padding-left:1.2em}.pul li+li{margin-top:4px}
 .voile{position:fixed;inset:0;z-index:50;background:var(--bg);display:grid;place-items:center;padding:24px}
+.srch{flex:1;font:inherit;font-size:1.1rem;padding:10px 12px;border-radius:12px;border:2px solid var(--line);background:var(--card);color:var(--text);min-height:48px;min-width:0}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .15s ease-out;max-width:90vw}
 .toast.on{opacity:1}
 </style>
@@ -139,7 +140,7 @@ textarea{font:inherit;width:100%;padding:10px 12px;border-radius:12px;border:2px
 <input type="file" id="file" accept=".json,application/json" class="hidden">
 <script>
 'use strict';
-const VERSION='1.3.1';
+const VERSION='1.4.0';
 const NATIF=!!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform());
 /* accès aux plugins natifs sans bundler : pont Capacitor (nativePromise / nativeCallback) */
 const plug=n=>{
@@ -294,6 +295,7 @@ function ecranAccueil(){
       mode('🖼️','Trouve la photo','Nom → 4 photos',()=>lancer('photo')),
       mode('🏫','Quelle classe ?','Photo → classe',()=>lancer('classe')),
       mode('⏱️','Défi 60 secondes','Record : '+(best[SEL.slice().sort().join('+')]??0),()=>lancer('chrono'),true),
+      mode('🔎','Rechercher un élève','Prénom, nom, fille/garçon, classe',ecranRecherche,true),
       mode('📋','Listes de classe','Par prénom, nom ou fille/garçon',()=>ecranListe(false)),
       mode('✏️','Modifier un élève','Prénom, nom, sexe',()=>ecranListe(true)),
       mode('📊','Progression','Qui je connais, qui je confonds',ecranProgres,true)),
@@ -401,7 +403,7 @@ const fdate=d=>d?d.slice(8,10)+'/'+d.slice(5,7)+'/'+d.slice(0,4):'';
 const uidN=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 
 function ecranFiche(e,depuisEdit){
-  const retour=()=>ecranListe(!!depuisEdit);
+  const retour=typeof depuisEdit==='function'?depuisEdit:()=>ecranListe(!!depuisEdit);
   const champ=(lab,val,ph)=>{const i=el('input',{type:'text',value:val||'',placeholder:ph||'',autocomplete:'off',spellcheck:'false'});return[i,el('label',{class:'fld'},el('span',{text:lab}),i)]};
   const [iu,lu]=champ('Prénom d\'usage (comment on l\'appelle)',e.usage,'Vide = '+e.prenom);
   const [ip,lp]=champ('Prénom(s) officiel(s)',e.prenom);
@@ -418,7 +420,7 @@ function ecranFiche(e,depuisEdit){
   }},lu,lp,ln,
     el('fieldset',{class:'fld'},el('legend',{text:'Sexe'}),el('div',{style:'display:flex;gap:10px'},rad('f','Fille'),rad('m','Garçon'))),
     err,el('button',{class:'btn block',type:'submit',text:'Enregistrer l\'identité'}));
-  const identBloc=el('details',{class:'card',open:!!depuisEdit},el('summary',{text:'✏️ Identité et sexe'}),el('div',{style:'margin-top:12px'},ident));
+  const identBloc=el('details',{class:'card',open:depuisEdit===true},el('summary',{text:'✏️ Identité et sexe'}),el('div',{style:'margin-top:12px'},ident));
   const tete=el('div',{class:'card',style:'display:flex;gap:12px;align-items:center'},
     e.photo?el('img',{src:e.photo,alt:'',style:'width:72px;border-radius:10px'}):el('span',{class:'lph noimg',style:'width:72px;height:92px',text:(pre(e)[0]||'?')+(e.nom[0]||'')}),
     el('div',{},el('div',{style:'font-size:1.15rem;font-weight:800',text:pre(e)}),el('div',{text:e.nom}),
@@ -460,6 +462,55 @@ function journal(e,cle,titre){
   };
   rendre();
   return el('div',{class:'card'},zone);
+}
+
+/* ---------- recherche ---------- */
+const RQ={q:'',champ:'prenom',pos:'debut',g:'tous',cls:null};
+function correspond(e){
+  const q=norm(RQ.q); if(!q) return true;
+  const textes=RQ.champ==='prenom'?[pre(e),e.prenom]:RQ.champ==='nom'?[e.nom]:[pre(e),e.prenom,e.nom,pre(e)+' '+e.nom,e.nom+' '+pre(e)];
+  return textes.some(t=>{const n=norm(t); if(RQ.pos==='contient') return n.includes(q);
+    return n.startsWith(q)||n.split(' ').some(w=>w.startsWith(q))});
+}
+function ecranRecherche(){
+  const cls=classes(); if(!RQ.cls) RQ.cls=cls.slice(); RQ.cls=RQ.cls.filter(c=>cls.includes(c)); if(!RQ.cls.length) RQ.cls=cls.slice();
+  const inp=el('input',{type:'search',value:RQ.q,placeholder:'Ex. : sam',autocomplete:'off',spellcheck:'false','aria-label':'Texte recherché',class:'srch'});
+  const res=el('div');
+  const seg=(opts,cle)=>el('div',{class:'seg',role:'group'},opts.map(([k,l])=>{const b=el('button',{type:'button','aria-pressed':String(RQ[cle]===k),onclick:()=>{RQ[cle]=k;b.parentNode.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));maj()}},l);return b}));
+  const chips=el('div',{class:'chips'},cls.map(c=>{const b=el('button',{type:'button',class:'chip',style:ccol(c),'aria-pressed':String(RQ.cls.includes(c)),onclick:()=>{
+    if(RQ.cls.includes(c)){if(RQ.cls.length===1)return toast('Garde au moins une classe');RQ.cls=RQ.cls.filter(x=>x!==c)}else RQ.cls=cls.filter(x=>RQ.cls.includes(x)||x===c);
+    b.setAttribute('aria-pressed',String(RQ.cls.includes(c)));maj()}},c);return b}));
+  const toutes=el('button',{type:'button',class:'small muted',style:'min-height:32px',onclick:()=>{RQ.cls=cls.slice();chips.querySelectorAll('.chip').forEach(x=>x.setAttribute('aria-pressed','true'));maj()},text:'Toutes les classes'});
+  const ligne=e=>{
+    const nbo=NATIF?(e.notes?.length||0)+(e.obs?.length||0):0;
+    return el('li',{},el('button',{class:'lrow',onclick:()=>ecranFiche(e,ecranRecherche),'aria-label':'Fiche de '+nomComplet(e)},
+      e.photo?el('img',{src:e.photo,alt:''}):el('span',{class:'lph noimg',text:(pre(e)[0]||'?')+(e.nom[0]||'')}),
+      el('span',{class:'lname'},el('b',{text:pre(e)}),' '+e.nom,e.usage?el('span',{class:'small muted',text:' ('+e.prenom+')'}):null),
+      nbo?el('span',{class:'nbo num',text:'📝'+nbo}):null,
+      el('span',{class:'tag',style:ccol(e.cls),text:e.cls}),
+      el('span',{class:'sx2 '+(e.g||''),text:e.g==='f'?'♀':e.g==='m'?'♂':'?'})));
+  };
+  function maj(){
+    RQ.q=inp.value;
+    const l=ELEVES.filter(e=>RQ.cls.includes(e.cls)&&(RQ.g==='tous'||e.g===RQ.g)&&correspond(e))
+      .sort((a,b)=>cmp(pre(a),pre(b))||cmp(a.nom,b.nom));
+    const nf=l.filter(e=>e.g==='f').length, ng=l.filter(e=>e.g==='m').length;
+    res.replaceChildren(
+      el('p',{class:'small muted num',style:'margin:0 0 6px','aria-live':'polite',text:l.length?l.length+' élève'+(l.length>1?'s':'')+' · '+nf+' fille'+(nf>1?'s':'')+' · '+ng+' garçon'+(ng>1?'s':''):'Aucun élève ne correspond.'}),
+      l.length?el('div',{class:'card',style:'padding:6px 10px'},el('ol',{class:'llist'},l.map(ligne))):null);
+  }
+  inp.addEventListener('input',maj);
+  app.replaceChildren(topbar('Rechercher un élève',ecranAccueil),
+    el('div',{class:'stack'},
+      el('div',{class:'card stack'},
+        el('div',{style:'display:flex;gap:8px'},inp,el('button',{type:'button',class:'btn ghost','aria-label':'Effacer la recherche',onclick:()=>{inp.value='';maj();inp.focus()},text:'✕'})),
+        el('div',{class:'small muted',text:'Chercher dans'}),seg([['prenom','Prénom'],['nom','Nom'],['tout','Les deux']],'champ'),
+        seg([['debut','Commence par'],['contient','Contient']],'pos'),
+        el('div',{class:'small muted',text:'Sexe'}),seg([['tous','Tous'],['f','Filles'],['m','Garçons']],'g'),
+        el('div',{style:'display:flex;justify-content:space-between;align-items:baseline'},el('span',{class:'small muted',text:'Classes'}),toutes),chips),
+      res));
+  maj();
+  if(!RQ.q) setTimeout(()=>inp.focus(),60);
 }
 
 /* ---------- protection des données ---------- */
