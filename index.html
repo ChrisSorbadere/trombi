@@ -97,7 +97,7 @@ button:focus-visible,input:focus-visible,label:focus-within{outline:3px solid va
 .tcell .lbl{padding:6px 4px;font-size:.78rem;line-height:1.2;min-height:3.2em}
 .tcell .lbl b{display:block;font-size:.85rem}
 .masked .lbl{color:transparent}
-.masked .tcell.show .lbl{color:var(--text)}
+.masked .tcw.show .lbl{color:var(--text)}
 .toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
 /* result */
 .score{font-size:2.6rem;font-weight:800;text-align:center}
@@ -138,6 +138,13 @@ textarea{font:inherit;width:100%;padding:10px 12px;border-radius:12px;border:2px
 .mini img{width:30px;height:30px;border-radius:50%;object-fit:cover}
 .crit+.crit{border-top:1px solid var(--line);padding-top:10px}
 .sel{font:inherit;padding:10px 12px;border-radius:12px;border:2px solid var(--line);background:var(--card);color:var(--text);min-height:48px}
+.tcw{position:relative}
+.tcw .tcell{width:100%}
+.ibtn{position:absolute;top:4px;left:4px;width:30px;height:30px;min-height:30px;border-radius:50%;background:var(--card);color:var(--text);font:700 .95rem Georgia,serif;font-style:italic;box-shadow:var(--shadow);display:none}
+.ibtn::after{content:'';position:absolute;inset:-7px}
+.masked .ibtn{display:block}
+.corr .ibtn{display:none}
+.fbtn{display:inline-flex;align-items:center;border:2px solid currentColor;border-radius:999px;padding:2px 12px;min-height:36px;font-weight:700;margin-left:6px;vertical-align:middle}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .15s ease-out;max-width:90vw}
 .toast.on{opacity:1}
 </style>
@@ -148,7 +155,7 @@ textarea{font:inherit;width:100%;padding:10px 12px;border-radius:12px;border:2px
 <input type="file" id="file" accept=".json,application/json,.csv,text/csv,text/comma-separated-values" class="hidden">
 <script>
 'use strict';
-const VERSION='1.5.0';
+const VERSION='1.6.0';
 const NATIF=!!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform());
 /* accès aux plugins natifs sans bundler : pont Capacitor (nativePromise / nativeCallback) */
 const plug=n=>{
@@ -332,25 +339,27 @@ function ecranAccueil(){
     el('footer',{text:'Trombi v'+VERSION+(DATA.annee?' · '+DATA.annee:'')}));
 }
 
+const TR={masque:false,corr:false};
 function ecranTrombi(){
-  let masque=false, corr=false;
   const grille=el('div',{class:'tgrid'});
-  const wrap=el('div',{},grille);
+  const wrap=el('div',{class:(TR.masque?'masked ':'')+(TR.corr?'corr':'')},grille);
   const signe=e=>e.g==='f'?'♀':e.g==='m'?'♂':'?';
   const remplir=()=>{
     grille.replaceChildren(...pool(false).map(e=>{
       const sx=el('span',{class:'sx'+(e.g?' '+e.g:''),text:signe(e)});
-      const c=el('button',{class:'tcell','aria-label':nomComplet(e),onclick:async()=>{
-        if(corr){await sauverSexe(e,e.g==='f'?'m':'f');sx.textContent=signe(e);sx.className='sx '+e.g;return}
-        if(masque)c.classList.toggle('show')}},
+      const c=el('button',{class:'tcell','aria-label':TR.masque?'Photo d\'un élève':'Fiche de '+nomComplet(e),onclick:async()=>{
+        if(TR.corr){await sauverSexe(e,e.g==='f'?'m':'f');sx.textContent=signe(e);sx.className='sx '+e.g;return}
+        if(TR.masque){w.classList.toggle('show');return}
+        ecranFiche(e,ecranTrombi)}},
         e.photo?el('img',{src:e.photo,alt:''}):el('div',{class:'noimg',text:(pre(e)[0]||'?')+(e.nom[0]||'')}),
-        sx,
         el('div',{class:'lbl'},el('b',{text:pre(e)}),e.nom,' ',el('span',{class:'tag',style:ccol(e.cls),text:SEL.length>1?e.cls:''})));
-      return c;}));
+      const w=el('div',{class:'tcw'},c,sx,el('button',{class:'ibtn','aria-label':'Fiche de l\'élève',onclick:()=>ecranFiche(e,ecranTrombi),text:'i'}));
+      return w;}));
   };
-  const bt=el('button',{class:'btn ghost',onclick:()=>{masque=!masque;wrap.classList.toggle('masked',masque);bt.textContent=masque?'👁️ Afficher les noms':'🙈 Cacher les noms';grille.querySelectorAll('.show').forEach(x=>x.classList.remove('show'))},text:'🙈 Cacher les noms'});
-  const info=el('span',{class:'small muted',text:'Noms cachés : touche une photo pour vérifier.'});
-  const bc=el('button',{class:'btn ghost',onclick:()=>{corr=!corr;wrap.classList.toggle('corr',corr);bc.textContent=corr?'✔ Terminé':'♀♂ Corriger';info.textContent=corr?'Touche un élève pour inverser fille / garçon.':'Noms cachés : touche une photo pour vérifier.'},text:'♀♂ Corriger'});
+  const aide=()=>TR.corr?'Touche un élève pour inverser fille / garçon.':TR.masque?'Touche une photo pour voir le nom, ⓘ pour la fiche.':'Touche un élève pour ouvrir sa fiche.';
+  const info=el('span',{class:'small muted',text:aide()});
+  const bt=el('button',{class:'btn ghost',onclick:()=>{TR.masque=!TR.masque;wrap.classList.toggle('masked',TR.masque);bt.textContent=TR.masque?'👁️ Afficher les noms':'🙈 Cacher les noms';info.textContent=aide();remplir()},text:TR.masque?'👁️ Afficher les noms':'🙈 Cacher les noms'});
+  const bc=el('button',{class:'btn ghost',onclick:()=>{TR.corr=!TR.corr;wrap.classList.toggle('corr',TR.corr);bc.textContent=TR.corr?'✔ Terminé':'♀♂ Corriger';info.textContent=aide()},text:TR.corr?'✔ Terminé':'♀♂ Corriger'});
   app.replaceChildren(topbar('Trombinoscope',ecranAccueil),
     el('div',{class:'toolbar'},bt,bc,info),wrap);
   remplir();
@@ -365,12 +374,12 @@ function ecranProgres(){
   app.replaceChildren(topbar('Progression',ecranAccueil),
     el('div',{class:'card'},el('p',{class:'small muted',style:'margin:0 0 6px',text:'Maîtrisé = bien reconnu au moins 3 fois de suite.'}),blocs),
     el('h3',{style:'margin:18px 0 8px',text:'À retravailler (classes choisies)'}),
-    faibles.length?el('div',{class:'mlist'},faibles.map(cellule)):el('p',{class:'muted',text:'Personne pour l\'instant.'}),
+    faibles.length?el('div',{class:'mlist'},faibles.map(e=>cellule(e,ecranProgres))):el('p',{class:'muted',text:'Personne pour l\'instant.'}),
     el('p',{class:'small muted',text:jamais+' élève(s) encore jamais vu(s) en jeu.'}),
     faibles.length?el('button',{class:'btn block',onclick:()=>lancer('qcm',faibles.filter(e=>e.photo)),text:'Réviser ces élèves'}):null);
 }
-function cellule(e){
-  return el('div',{class:'tcell'},e.photo?el('img',{src:e.photo,alt:''}):el('div',{class:'noimg',text:(pre(e)[0]||'?')+(e.nom[0]||'')}),
+function cellule(e,retour){
+  return el('button',{class:'tcell','aria-label':'Fiche de '+nomComplet(e),onclick:()=>ecranFiche(e,retour)},e.photo?el('img',{src:e.photo,alt:''}):el('div',{class:'noimg',text:(pre(e)[0]||'?')+(e.nom[0]||'')}),
     el('div',{class:'lbl'},el('b',{text:pre(e)}),e.nom,' ',el('span',{class:'tag',style:ccol(e.cls),text:e.cls})));
 }
 
@@ -434,7 +443,8 @@ const fdate=d=>d?d.slice(8,10)+'/'+d.slice(5,7)+'/'+d.slice(0,4):'';
 const uidN=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 
 function ecranFiche(e,depuisEdit){
-  const retour=typeof depuisEdit==='function'?depuisEdit:()=>ecranListe(!!depuisEdit);
+  const y0=window.scrollY, base=typeof depuisEdit==='function'?depuisEdit:()=>ecranListe(!!depuisEdit);
+  const retour=depuisEdit&&depuisEdit.dejaRetour?base:Object.assign(()=>{base();requestAnimationFrame(()=>window.scrollTo(0,y0))},{dejaRetour:true});
   const champ=(lab,val,ph)=>{const i=el('input',{type:'text',value:val||'',placeholder:ph||'',autocomplete:'off',spellcheck:'false'});return[i,el('label',{class:'fld'},el('span',{text:lab}),i)]};
   const [iu,lu]=champ('Prénom d\'usage (comment on l\'appelle)',e.usage,'Vide = '+e.prenom);
   const [ip,lp]=champ('Prénom(s) officiel(s)',e.prenom);
@@ -447,7 +457,7 @@ function ecranFiche(e,depuisEdit){
     if(!p||!n){err.textContent='Le prénom et le nom sont obligatoires.';return}
     const g=ident.querySelector('input[name=g]:checked')?.value||null;
     e.prenom=p.slice(0,60); e.nom=n.slice(0,80); e.usage=u&&norm(u)!==norm(p)?u.slice(0,60):undefined; e.g=g;
-    await sauver(); toast('Enregistré : '+nomComplet(e)); ecranFiche(e,depuisEdit);
+    await sauver(); toast('Enregistré : '+nomComplet(e)); ecranFiche(e,retour);
   }},lu,lp,ln,
     el('fieldset',{class:'fld'},el('legend',{text:'Sexe'}),el('div',{style:'display:flex;gap:10px'},rad('f','Fille'),rad('m','Garçon'))),
     err,el('button',{class:'btn block',type:'submit',text:'Enregistrer l\'identité'}));
@@ -462,6 +472,7 @@ function ecranFiche(e,depuisEdit){
   else blocs.push(el('p',{class:'small muted card',text:'Les aménagements, notes et observations ne sont disponibles que dans l\'appli Android (protégée par empreinte).'}));
   blocs.push(identBloc);
   app.replaceChildren(topbar('Fiche élève',retour),el('div',{class:'stack'},...blocs));
+  window.scrollTo(0,0);
 }
 
 function journal(e,cle,titre){
@@ -814,9 +825,10 @@ function question(){
     if(ok)p.score++; else p.rates.push(e);
     fb.className='feedback '+(ok?'ok':'ko'); fb.textContent=msg;
     p.i++;
-    if(ok||p.mode==='chrono') setTimeout(question,ok?850:1400);
+    if(p.mode!=='chrono') fb.append(' ',el('button',{class:'fbtn',onclick:()=>{clearTimeout(p.suite);ecranFiche(e,()=>{if(partie===p)question();else ecranAccueil()})},text:'ⓘ Fiche'}));
+    if(ok||p.mode==='chrono') p.suite=setTimeout(question,ok?(p.mode==='chrono'?850:1300):1400);
     else zone.append(el('button',{class:'btn block',style:'margin-top:12px',onclick:question,text:'Suivant →'}));
-    if(!ok&&p.mode!=='chrono') setTimeout(()=>zone.querySelector('.btn')?.focus(),50);
+    if(!ok&&p.mode!=='chrono') setTimeout(()=>zone.querySelector('.btn.block')?.focus(),50);
   };
 
   if(sousmode==='qcm'||sousmode==='classe'){
@@ -876,17 +888,19 @@ function terminer(){
   const total=p.mode==='chrono'?p.i:p.cibles.length;
   const rates=[...new Map(p.rates.map(e=>[e.id,e])).values()];
   const mode=p.mode; partie=null;
-  app.replaceChildren(topbar('Résultat',ecranAccueil),
+  const afficher=()=>app.replaceChildren(topbar('Résultat',ecranAccueil),
     el('div',{class:'card',style:'text-align:center'},
       el('div',{class:'score num',text:mode==='chrono'?p.score:(p.score+' / '+total)}),
       el('p',{class:'muted',style:'margin:4px 0 0',text:mode==='chrono'?'bonnes réponses en 60 secondes':(p.score===total?'Sans faute !':p.score>=total*.7?'Bien joué.':'Ça viendra, on recommence ?')}),
       record?el('p',{style:'font-weight:800;margin:8px 0 0',text:record}):null),
     rates.length?el('h3',{style:'margin:18px 0 8px',text:'À revoir'}):null,
-    rates.length?el('div',{class:'mlist'},rates.map(cellule)):null,
+    rates.length?el('p',{class:'small muted',style:'margin:-4px 0 8px',text:'Touche un élève pour sa fiche.'}):null,
+    rates.length?el('div',{class:'mlist'},rates.map(e=>cellule(e,afficher))):null,
     el('div',{class:'stack',style:'margin-top:16px'},
       rates.length&&mode!=='chrono'?el('button',{class:'btn block',onclick:()=>lancer(mode,rates),text:'Rejouer les erreurs'}):null,
       el('button',{class:rates.length&&mode!=='chrono'?'btn ghost block':'btn block',onclick:()=>lancer(mode),text:'Nouvelle partie'}),
       el('button',{class:'btn ghost block',onclick:ecranAccueil,text:'Accueil'})));
+  afficher();
 }
 
 /* ---------- import ---------- */
