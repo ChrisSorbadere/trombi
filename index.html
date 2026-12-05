@@ -130,6 +130,14 @@ textarea{font:inherit;width:100%;padding:10px 12px;border-radius:12px;border:2px
 .prot h3{font-size:1rem}.prot p{margin:0}.pul{margin:0;padding-left:1.2em}.pul li+li{margin-top:4px}
 .voile{position:fixed;inset:0;z-index:50;background:var(--bg);display:grid;place-items:center;padding:24px}
 .srch{flex:1;font:inherit;font-size:1.1rem;padding:10px 12px;border-radius:12px;border:2px solid var(--line);background:var(--card);color:var(--text);min-height:48px;min-width:0}
+.achip{border:2px solid var(--line);border-radius:999px;padding:6px 12px;font-size:.9rem;font-weight:600;background:transparent;min-height:40px;display:inline-flex;align-items:center}
+.achip[aria-pressed="true"],.achip.on{background:var(--brand);border-color:var(--brand);color:var(--brand-ink)}
+.achip.on{min-height:0;padding:3px 10px;font-size:.8rem}
+.achip.vigi{background:#b45309;border-color:#b45309;color:#fff}
+.mini{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:3px 10px 3px 3px;background:var(--card);font-size:.9rem;min-height:40px}
+.mini img{width:30px;height:30px;border-radius:50%;object-fit:cover}
+.crit+.crit{border-top:1px solid var(--line);padding-top:10px}
+.sel{font:inherit;padding:10px 12px;border-radius:12px;border:2px solid var(--line);background:var(--card);color:var(--text);min-height:48px}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .15s ease-out;max-width:90vw}
 .toast.on{opacity:1}
 </style>
@@ -137,10 +145,10 @@ textarea{font:inherit;width:100%;padding:10px 12px;border-radius:12px;border:2px
 <body>
 <main id="app"></main>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<input type="file" id="file" accept=".json,application/json" class="hidden">
+<input type="file" id="file" accept=".json,application/json,.csv,text/csv,text/comma-separated-values" class="hidden">
 <script>
 'use strict';
-const VERSION='1.4.0';
+const VERSION='1.5.0';
 const NATIF=!!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform());
 /* accès aux plugins natifs sans bundler : pont Capacitor (nativePromise / nativeCallback) */
 const plug=n=>{
@@ -149,7 +157,27 @@ const plug=n=>{
     ?(ev,cb)=>C.nativeCallback(n,'addListener',{eventName:ev},cb)
     :(o={})=>C.nativePromise(n,m,o)});
 };
-const PROTECTION_DATE='15/11/2026';
+const PROTECTION_DATE='05/12/2026';
+/* aménagements : [clé, libellé, libellés possibles dans le tableau de l'établissement] */
+const AMEN=[
+ ['temps','Plus de temps',['plus temps','temps +','temps']],
+ ['arial','Arial 14',['arial 14','arial']],
+ ['aere','Écrits aérés',['ecrits aeres','aere']],
+ ['exos','Exercices réduits',['reduire exercices','exos -','exos']],
+ ['redac','Rédaction réduite',['reduire redaction','redac -','redac']],
+ ['rang','1er / 2e rang',['1 2 rang','1er 2e rang','rang']],
+ ['centre','Centre de la classe',['centre classe','centre']],
+ ['methode','Aide méthodologique',['aide methode']],
+ ['voc','Aide au vocabulaire',['aide voc']]];
+const VIGI=[
+ ['ce','Compréhension écrite',['comprehension ecrite']],
+ ['co','Compréhension orale',['comprehension orale']],
+ ['cons','Compréhension des consignes',['comprehension consignes']],
+ ['mvoc','Manque de vocabulaire',['manque voc']],
+ ['lect','Difficulté de lecture',['difficulte lecture']]];
+const CRIT=[...AMEN,...VIGI];
+const libCrit=k=>(CRIT.find(c=>c[0]===k)||[,k])[1];
+const nbA=e=>NATIF?(e.a?.length||0):0;
 const ORDRE=['6A','6B','6C','5B','5C'];
 const LS_PROG='trombi.progress.v1', LS_SEL='trombi.sel.v1', LS_BEST='trombi.best.v1';
 const app=document.getElementById('app');
@@ -203,7 +231,8 @@ function valider(j){
       const g=(s.g==='f'||s.g==='m')?s.g:null;
       const usage=typeof s.usage==='string'&&s.usage.trim()?s.usage.trim().slice(0,60):undefined;
       const uid=typeof s.uid==='string'?s.uid.slice(0,200):undefined;
-      return{prenom:s.prenom.slice(0,60),nom:s.nom.slice(0,80),photo,g,usage,uid};
+      const a=Array.isArray(s.a)?s.a.filter(k=>typeof k==='string'&&k.length<20):undefined;
+      return{prenom:s.prenom.slice(0,60),nom:s.nom.slice(0,80),photo,g,usage,uid,a};
     });
   }
   return{annee:String(j.annee||'').slice(0,20),classes};
@@ -296,6 +325,7 @@ function ecranAccueil(){
       mode('🏫','Quelle classe ?','Photo → classe',()=>lancer('classe')),
       mode('⏱️','Défi 60 secondes','Record : '+(best[SEL.slice().sort().join('+')]??0),()=>lancer('chrono'),true),
       mode('🔎','Rechercher un élève','Prénom, nom, fille/garçon, classe',ecranRecherche,true),
+      NATIF?mode('🧩','Aménagements','Par classe : qui, quoi',ecranAmen):null,
       mode('📋','Listes de classe','Par prénom, nom ou fille/garçon',()=>ecranListe(false)),
       mode('✏️','Modifier un élève','Prénom, nom, sexe',()=>ecranListe(true)),
       mode('📊','Progression','Qui je connais, qui je confonds',ecranProgres,true)),
@@ -354,7 +384,7 @@ function ecranReglages(){
       NATIF?el('button',{class:'btn ghost block',onclick:()=>document.getElementById('file').click(),text:'📥 Restaurer une sauvegarde'}):null,
       el('button',{class:'btn ghost block',onclick:ecranProtection,text:'🛡️ Protection des données'}),
       el('button',{class:'btn ghost block',onclick:()=>{if(confirmer('Remettre toute la progression à zéro ?')){PROG={};lsSet(LS_PROG,PROG);lsSet(LS_BEST,{});toast('Progression remise à zéro')}},text:'↺ Remettre la progression à zéro'}),
-      NATIF?el('button',{class:'btn ghost block',style:'color:var(--ko)',onclick:async()=>{if(confirmer('Effacer toutes les notes et observations ?')){ELEVES.forEach(e=>{e.notes=[];e.obs=[]});await sauver();toast('Notes et observations effacées')}},text:'🧹 Effacer toutes les notes et observations'}):null,
+      NATIF?el('button',{class:'btn ghost block',style:'color:var(--ko)',onclick:async()=>{if(confirmer('Effacer notes, observations et aménagements ?')){ELEVES.forEach(e=>{e.notes=[];e.obs=[];e.a=[]});await sauver();toast('Notes, observations et aménagements effacés')}},text:'🧹 Effacer notes, observations et aménagements'}):null,
       el('button',{class:'btn ghost block',style:'color:var(--ko)',onclick:async()=>{if(confirmer('Effacer les élèves et les photos de cet appareil ?')){await DB.del('data');PROG={};lsSet(LS_PROG,PROG);lsSet(LS_BEST,{});DATA=null;ELEVES=[];ecranImport()}},text:'🗑️ Effacer les élèves de cet appareil'})),
     el('footer',{text:'Trombi v'+VERSION+' · données stockées uniquement sur cet appareil'}));
 }
@@ -375,11 +405,12 @@ function ecranListe(edit){
   const parPrenom=(a,b)=>cmp(pre(a),pre(b))||cmp(a.nom,b.nom), parNom=(a,b)=>cmp(a.nom,b.nom)||cmp(pre(a),pre(b));
   const ligne=(e,i)=>{
     const nomAff=LTRI==='nom'?[el('b',{text:e.nom}),' '+pre(e)]:[el('b',{text:pre(e)}),' '+e.nom];
-    const nbo=NATIF?(e.notes?.length||0)+(e.obs?.length||0):0;
+    const nbo=NATIF?(e.notes?.length||0)+(e.obs?.length||0):0, na=nbA(e);
     return el('li',{},el('button',{class:'lrow',onclick:()=>ecranFiche(e,edit),'aria-label':'Fiche de '+nomComplet(e)},
       el('span',{class:'lnum num',text:i+1}),
       e.photo?el('img',{src:e.photo,alt:''}):el('span',{class:'lph noimg',text:(pre(e)[0]||'?')+(e.nom[0]||'')}),
       el('span',{class:'lname'},...nomAff,e.usage?el('span',{class:'small muted',text:' ('+e.prenom+')'}):null),
+      na?el('span',{class:'nbo',title:'Aménagements',text:'🧩'}):null,
       nbo?el('span',{class:'nbo num',title:'Notes et observations',text:'📝'+nbo}):null,
       el('span',{class:'sx2 '+(e.g||''),text:e.g==='f'?'♀':e.g==='m'?'♂':'?'}),
       edit?el('span',{class:'muted',text:'✏️'}):null));
@@ -427,8 +458,8 @@ function ecranFiche(e,depuisEdit){
       e.usage?el('div',{class:'small muted',text:'Prénom officiel : '+e.prenom}):null,
       el('span',{class:'tag',style:ccol(e.cls),text:e.cls+(e.g?(e.g==='f'?' · fille':' · garçon'):'')})));
   const blocs=[tete];
-  if(NATIF){ blocs.push(journal(e,'notes','📝 Notes'),journal(e,'obs','👁️ Observations')); }
-  else blocs.push(el('p',{class:'small muted card',text:'Les notes et observations ne sont disponibles que dans l\'appli Android (protégée par empreinte).'}));
+  if(NATIF){ blocs.push(blocAmen(e),journal(e,'notes','📝 Notes'),journal(e,'obs','👁️ Observations')); }
+  else blocs.push(el('p',{class:'small muted card',text:'Les aménagements, notes et observations ne sont disponibles que dans l\'appli Android (protégée par empreinte).'}));
   blocs.push(identBloc);
   app.replaceChildren(topbar('Fiche élève',retour),el('div',{class:'stack'},...blocs));
 }
@@ -464,8 +495,79 @@ function journal(e,cle,titre){
   return el('div',{class:'card'},zone);
 }
 
+function blocAmen(e){
+  const corps=el('div',{class:'stack'});
+  const groupe=(t,liste)=>el('div',{},el('div',{class:'small muted',style:'margin-bottom:6px',text:t}),
+    el('div',{class:'chips'},liste.map(([k,l])=>{const b=el('button',{type:'button',class:'achip','aria-pressed':String(!!e.a?.includes(k)),onclick:async()=>{
+      e.a=e.a||[]; if(e.a.includes(k)) e.a=e.a.filter(x=>x!==k); else e.a.push(k);
+      b.setAttribute('aria-pressed',String(e.a.includes(k))); titre.textContent='🧩 Aménagements ('+e.a.length+')'; await sauver();}},l);return b})));
+  const titre=el('summary',{text:'🧩 Aménagements ('+(e.a?.length||0)+')'});
+  corps.append(groupe('Aménagements',AMEN),groupe('Points de vigilance',VIGI));
+  const resume=e.a?.length?el('div',{class:'chips',style:'margin-top:8px'},e.a.map(k=>el('span',{class:'achip on',text:libCrit(k)}))):el('p',{class:'small muted',style:'margin:6px 0 0',text:'Aucun aménagement.'});
+  const d=el('details',{class:'card'},titre,resume,el('div',{style:'margin-top:12px'},el('p',{class:'small muted',style:'margin:0 0 8px',text:'Touche un critère pour l\'ajouter ou le retirer.'}),corps));
+  d.addEventListener('toggle',()=>{resume.style.display=d.open?'none':''});
+  return d;
+}
+
+/* ---------- récapitulatif des aménagements ---------- */
+let RCLS=null, RVUE='crit';
+function ecranAmen(){
+  const cls=classes(); if(!RCLS||!cls.includes(RCLS)) RCLS=cls[0];
+  const tabs=el('div',{class:'chips'},cls.map(c=>el('button',{class:'chip',style:ccol(c),'aria-pressed':String(c===RCLS),onclick:()=>{RCLS=c;ecranAmen()}},c)));
+  const seg=el('div',{class:'seg',role:'group'},[['crit','Par critère'],['eleve','Par élève']].map(([k,l])=>el('button',{'aria-pressed':String(k===RVUE),onclick:()=>{RVUE=k;ecranAmen()}},l)));
+  const l=ELEVES.filter(e=>e.cls===RCLS&&e.a?.length).sort((a,b)=>cmp(pre(a),pre(b))||cmp(a.nom,b.nom));
+  const mini=e=>el('button',{class:'mini',onclick:()=>ecranFiche(e,ecranAmen)},e.photo?el('img',{src:e.photo,alt:''}):null,el('span',{text:pre(e)+' '+e.nom.split(' ')[0]}));
+  let corps;
+  if(!l.length) corps=[el('p',{class:'muted',text:'Aucun élève avec aménagement dans cette classe.'})];
+  else if(RVUE==='crit') corps=[['Aménagements',AMEN],['Points de vigilance',VIGI]].map(([t,liste])=>{
+      const lignes=liste.map(([k,lab])=>{const x=l.filter(e=>e.a.includes(k));return x.length?el('div',{class:'crit'},el('div',{class:'small',style:'font-weight:700',text:lab+' ('+x.length+')'}),el('div',{class:'chips'},x.map(mini))):null}).filter(Boolean);
+      return lignes.length?el('div',{class:'card stack'},el('h3',{class:'lhead',style:'margin:0',text:t}),...lignes):null;});
+  else corps=l.map(e=>el('div',{class:'card'},el('div',{style:'display:flex;gap:10px;align-items:center;margin-bottom:8px'},mini(e)),
+      el('div',{class:'chips'},e.a.map(k=>el('span',{class:'achip on'+(VIGI.some(v=>v[0]===k)?' vigi':''),text:libCrit(k)})))));
+  app.replaceChildren(topbar('Aménagements',ecranAccueil),
+    el('div',{class:'stack'},tabs,seg,el('p',{class:'small muted',style:'margin:0',text:l.length+' élève(s) concerné(s) en '+RCLS+' · touche un élève pour sa fiche'}),...corps,
+      el('button',{class:'btn ghost block',onclick:()=>document.getElementById('file').click(),text:'📥 Importer le tableau d\'adaptation (CSV)'}),
+      el('p',{class:'small muted',text:'Dans Google Sheets : Fichier › Télécharger › CSV (une feuille à la fois). Les classes présentes dans le fichier sont remplacées ; les autres ne changent pas.'})));
+}
+
+/* import du tableau d'adaptation (CSV exporté de Google Sheets) */
+function lireCSV(t){
+  t=t.replace(/^﻿/,'');
+  const sep=(t.split('\n')[0].match(/;/g)||[]).length>(t.split('\n')[0].match(/,/g)||[]).length?';':',';
+  const rows=[];let row=[],cell='',q=false;
+  for(let i=0;i<t.length;i++){const ch=t[i];
+    if(q){if(ch==='"'){if(t[i+1]==='"'){cell+='"';i++}else q=false}else cell+=ch}
+    else if(ch==='"')q=true; else if(ch===sep){row.push(cell);cell=''} else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&t[i+1]==='\n')i++;row.push(cell);rows.push(row);row=[];cell=''} else cell+=ch}
+  if(cell||row.length){row.push(cell);rows.push(row)}
+  return rows;
+}
+function importerAmen(texte){
+  const rows=lireCSV(texte); const cols={}; let ok=false;
+  const cleDe=h=>{const n=norm(h);if(!n)return null;const c=CRIT.find(([k,l,alias])=>alias.some(a=>n===a)||norm(l)===n);return c?c[0]:null};
+  let cls=null; const res=new Map(), inconnus=[], classesVues=new Set();
+  for(const r of rows){
+    if(!ok){const m=r.map(cleDe);if(m.filter(Boolean).length>=3){m.forEach((k,i)=>{if(k)cols[i]=k});ok=true}continue}
+    const c0=(r[0]||'').toUpperCase().replace(/[°º\s]/g,''); if(/^[3-6][A-Z]$/.test(c0)){cls=c0;classesVues.add(cls)}
+    const nom=(r[1]||'').trim(); if(!nom||!cls) continue;
+    const a=Object.entries(cols).filter(([i])=>/\S/.test(r[i]||'')).map(([,k])=>k);
+    const e=trouver(cls,nom); if(!e){inconnus.push(cls+' '+nom);continue}
+    res.set(e,a);
+  }
+  if(!ok) throw new Error('Tableau non reconnu : la ligne des critères (Plus temps, Arial 14…) est introuvable.');
+  for(const e of ELEVES) if(classesVues.has(e.cls)) e.a=[];
+  for(const[e,a] of res) e.a=a;
+  return{n:res.size,classes:[...classesVues],inconnus};
+}
+function trouver(cls,nomTab){
+  const t=nomTab.split(/\s+/), p=norm(t.filter(x=>x!==x.toUpperCase()).join(' ')), n=norm(t.filter(x=>x===x.toUpperCase()).join(' '));
+  const cand=ELEVES.filter(e=>e.cls===cls&&(norm(e.prenom).startsWith(p)||norm(pre(e)).startsWith(p)||norm(e.prenom).split(' ').includes(p)));
+  const exact=cand.filter(e=>norm(e.nom).startsWith(n)); if(exact.length===1) return exact[0];
+  const proche=cand.filter(e=>lev(norm(e.nom).split(' ')[0],n.split(' ')[0])<=1); if(proche.length===1) return proche[0];
+  return cand.length===1&&!n?cand[0]:null;
+}
+
 /* ---------- recherche ---------- */
-const RQ={q:'',champ:'prenom',pos:'debut',g:'tous',cls:null};
+const RQ={q:'',champ:'prenom',pos:'debut',g:'tous',cls:null,am:''};
 function correspond(e){
   const q=norm(RQ.q); if(!q) return true;
   const textes=RQ.champ==='prenom'?[pre(e),e.prenom]:RQ.champ==='nom'?[e.nom]:[pre(e),e.prenom,e.nom,pre(e)+' '+e.nom,e.nom+' '+pre(e)];
@@ -482,17 +584,18 @@ function ecranRecherche(){
     b.setAttribute('aria-pressed',String(RQ.cls.includes(c)));maj()}},c);return b}));
   const toutes=el('button',{type:'button',class:'small muted',style:'min-height:32px',onclick:()=>{RQ.cls=cls.slice();chips.querySelectorAll('.chip').forEach(x=>x.setAttribute('aria-pressed','true'));maj()},text:'Toutes les classes'});
   const ligne=e=>{
-    const nbo=NATIF?(e.notes?.length||0)+(e.obs?.length||0):0;
+    const nbo=NATIF?(e.notes?.length||0)+(e.obs?.length||0):0, na=nbA(e);
     return el('li',{},el('button',{class:'lrow',onclick:()=>ecranFiche(e,ecranRecherche),'aria-label':'Fiche de '+nomComplet(e)},
       e.photo?el('img',{src:e.photo,alt:''}):el('span',{class:'lph noimg',text:(pre(e)[0]||'?')+(e.nom[0]||'')}),
       el('span',{class:'lname'},el('b',{text:pre(e)}),' '+e.nom,e.usage?el('span',{class:'small muted',text:' ('+e.prenom+')'}):null),
+      na?el('span',{class:'nbo',text:'🧩'}):null,
       nbo?el('span',{class:'nbo num',text:'📝'+nbo}):null,
       el('span',{class:'tag',style:ccol(e.cls),text:e.cls}),
       el('span',{class:'sx2 '+(e.g||''),text:e.g==='f'?'♀':e.g==='m'?'♂':'?'})));
   };
   function maj(){
     RQ.q=inp.value;
-    const l=ELEVES.filter(e=>RQ.cls.includes(e.cls)&&(RQ.g==='tous'||e.g===RQ.g)&&correspond(e))
+    const l=ELEVES.filter(e=>RQ.cls.includes(e.cls)&&(RQ.g==='tous'||e.g===RQ.g)&&(!RQ.am||(RQ.am==='*'?e.a?.length:e.a?.includes(RQ.am)))&&correspond(e))
       .sort((a,b)=>cmp(pre(a),pre(b))||cmp(a.nom,b.nom));
     const nf=l.filter(e=>e.g==='f').length, ng=l.filter(e=>e.g==='m').length;
     res.replaceChildren(
@@ -507,6 +610,11 @@ function ecranRecherche(){
         el('div',{class:'small muted',text:'Chercher dans'}),seg([['prenom','Prénom'],['nom','Nom'],['tout','Les deux']],'champ'),
         seg([['debut','Commence par'],['contient','Contient']],'pos'),
         el('div',{class:'small muted',text:'Sexe'}),seg([['tous','Tous'],['f','Filles'],['m','Garçons']],'g'),
+        NATIF?el('label',{class:'fld'},el('span',{text:'Aménagement'}),(()=>{const sel=el('select',{class:'sel'},
+          el('option',{value:'',text:'Tous les élèves'}),el('option',{value:'*',text:'Avec au moins un aménagement'}),
+          el('optgroup',{label:'Aménagements'},AMEN.map(([k,l])=>el('option',{value:k,text:l}))),
+          el('optgroup',{label:'Points de vigilance'},VIGI.map(([k,l])=>el('option',{value:k,text:l}))));
+          sel.value=RQ.am; sel.addEventListener('change',()=>{RQ.am=sel.value;maj()}); return sel})()):null,
         el('div',{style:'display:flex;justify-content:space-between;align-items:baseline'},el('span',{class:'small muted',text:'Classes'}),toutes),chips),
       res));
   maj();
@@ -528,16 +636,17 @@ function ecranProtection(){
       sec('2. Données concernées',
         ul('Identité scolaire : prénom, prénom d\'usage, nom, classe, fille/garçon.',
            'Photo du trombinoscope de l\'établissement.',
-           'Notes et observations pédagogiques datées, rédigées par l\'enseignant (200 mots maximum chacune).'),
+           'Notes et observations pédagogiques datées, rédigées par l\'enseignant (200 mots maximum chacune).',
+           'Aménagements pédagogiques et points de vigilance (plus de temps, police agrandie, place en classe, aide au vocabulaire…), repris du tableau d\'adaptation transmis par l\'établissement. Ils décrivent des mesures pédagogiques, sans aucun diagnostic.'),
         'Minimisation : seules les données utiles au suivi pédagogique sont saisies. Aucune donnée de santé, aucune donnée familiale sensible, aucune donnée sur les opinions, la religion ou l\'origine ne doit être enregistrée dans les notes et observations.'),
       sec('3. Où sont stockées les données',
         ul('Uniquement dans la mémoire interne de l\'application, sur le téléphone de l\'enseignant (espace privé de l\'appli, inaccessible aux autres applications).',
            'Aucun serveur, aucun compte en ligne, aucun service tiers, aucune publicité, aucune statistique d\'utilisation.',
            'L\'application n\'effectue aucun envoi réseau : une règle de sécurité intégrée (Content-Security-Policy) interdit toute connexion vers l\'extérieur.',
            'La sauvegarde automatique Android vers le cloud est désactivée pour cette application.',
-           'Le code de l\'application ne contient aucune donnée d\'élève. Les élèves sont importés localement par l\'enseignant.')),
+           'Le code de l\'application ne contient aucune donnée d\'élève. Les élèves et les aménagements sont importés localement par l\'enseignant.')),
       sec('4. Protection de l\'accès',
-        ul(NATIF?'À l\'ouverture, et après une absence de plus d\'une minute, l\'application exige l\'empreinte digitale de l\'enseignant (ou, à défaut, le code de verrouillage du téléphone).':'Version navigateur : les notes et observations y sont désactivées ; elles n\'existent que dans l\'application Android protégée par empreinte.',
+        ul(NATIF?'À l\'ouverture, et après une absence de plus d\'une minute, l\'application exige l\'empreinte digitale de l\'enseignant (ou, à défaut, le code de verrouillage du téléphone).':'Version navigateur : les aménagements, notes et observations y sont désactivés ; ils n\'existent que dans l\'application Android protégée par empreinte.',
            'Le téléphone lui-même est protégé par un verrouillage et son stockage est chiffré par Android.')),
       sec('5. Sauvegardes',
         ul('Les sauvegardes sont créées uniquement à l\'initiative de l\'enseignant.',
@@ -545,7 +654,7 @@ function ecranProtection(){
            'Elles sont chiffrées avec un mot de passe choisi par l\'enseignant (chiffrement AES-256-GCM, clé dérivée par PBKDF2-SHA-256, 310 000 itérations). Sans ce mot de passe, le fichier est illisible.',
            'Le mot de passe n\'est enregistré nulle part.')),
       sec('6. Durée de conservation',
-        'Les données sont conservées pour l\'année scolaire en cours. En fin d\'année, l\'enseignant efface les notes et observations (Réglages › Effacer toutes les notes et observations) ainsi que les élèves et les photos (Réglages › Effacer les élèves de cet appareil). Il supprime aussi les fichiers de sauvegarde.'),
+        'Les données sont conservées pour l\'année scolaire en cours. En fin d\'année, l\'enseignant efface les notes, observations et aménagements (Réglages › Effacer notes, observations et aménagements) ainsi que les élèves et les photos (Réglages › Effacer les élèves de cet appareil). Il supprime aussi les fichiers de sauvegarde.'),
       sec('7. Droits des élèves et des familles',
         'Les élèves et leurs représentants légaux peuvent demander à consulter, corriger ou faire effacer les informations les concernant, en s\'adressant à l\'enseignant ou à l\'établissement. L\'effacement est immédiat depuis la fiche de l\'élève.'),
       sec('8. Engagements de l\'enseignant',
@@ -555,7 +664,7 @@ function ecranProtection(){
            'Garder le téléphone verrouillé et ne pas confier l\'appli déverrouillée à un tiers.',
            'Informer la direction de l\'établissement de cet outil et suivre ses consignes en matière de protection des données (RGPD).')),
       sec('État actuel sur cet appareil',
-        (DATA?ELEVES.length:0)+' élèves · '+nbN+' notes · '+nbO+' observations.')),
+        (DATA?ELEVES.length:0)+' élèves · '+nbN+' notes · '+nbO+' observations · '+ELEVES.filter(e=>e.a?.length).length+' élèves avec aménagements.')),
     el('footer',{text:'Trombi v'+VERSION}));
 }
 
@@ -588,7 +697,7 @@ function ecranExport(){
       if(m1.value!==m2.value) return err.textContent='Les deux mots de passe sont différents.';
       go.disabled=true; go.textContent='Chiffrement…';
       try{
-        const contenu={date:new Date().toISOString(),version:VERSION,annee:DATA.annee,eleves:ELEVES.map(e=>({uid:e.uid,cls:e.cls,prenom:e.prenom,nom:e.nom,usage:e.usage,g:e.g,notes:e.notes||[],obs:e.obs||[]}))};
+        const contenu={date:new Date().toISOString(),version:VERSION,annee:DATA.annee,eleves:ELEVES.map(e=>({uid:e.uid,cls:e.cls,prenom:e.prenom,nom:e.nom,usage:e.usage,g:e.g,notes:e.notes||[],obs:e.obs||[],a:e.a||[]}))};
         const f=await chiffrer(contenu,m1.value); m1.value=m2.value='';
         const nom='trombi-sauvegarde-'+jour()+'.json';
         const FS=plug('Filesystem'), SH=plug('Share');
@@ -597,7 +706,7 @@ function ecranExport(){
         toast('Sauvegarde créée'); ecranReglages();
       }catch(x){ if(!/cancel/i.test(String(x&&x.message)))err.textContent='Échec : '+(x&&x.message||x); go.disabled=false; go.textContent='🔒 Créer et partager la sauvegarde'; }
     }},
-      el('p',{style:'margin:0',text:'Crée un fichier chiffré avec les élèves (sans photos), leurs notes et leurs observations. Enregistre-le ensuite où tu veux : Drive, mail, Fichiers…'}),
+      el('p',{style:'margin:0',text:'Crée un fichier chiffré avec les élèves (sans photos), leurs aménagements, notes et observations. Enregistre-le ensuite où tu veux : Drive, mail, Fichiers…'}),
       el('label',{class:'fld'},el('span',{text:'Mot de passe (8 caractères minimum)'}),m1),
       el('label',{class:'fld'},el('span',{text:'Confirme le mot de passe'}),m2),
       el('p',{class:'small',style:'margin:0;font-weight:600',text:'⚠️ Note ce mot de passe en lieu sûr : sans lui, la sauvegarde est définitivement illisible.'}),
@@ -617,7 +726,7 @@ function ecranRestaurer(f){
       const r=restaurer(c); await sauver(); charger(DATA); lsSet(LS_SEL,SEL);
       toast(r.maj+' élèves mis à jour'+(r.ajout?', '+r.ajout+' ajoutés sans photo':'')); ecranAccueil();
     }},
-      el('p',{style:'margin:0',text:'Les noms, notes et observations de la sauvegarde remplaceront ceux de cet appareil pour les mêmes élèves. Les photos actuelles sont conservées.'}),
+      el('p',{style:'margin:0',text:'Les noms, notes, observations et aménagements de la sauvegarde remplaceront ceux de cet appareil pour les mêmes élèves. Les photos actuelles sont conservées.'}),
       el('label',{class:'fld'},el('span',{text:'Mot de passe de la sauvegarde'}),m),err,go));
   setTimeout(()=>m.focus(),60);
 }
@@ -635,6 +744,7 @@ function restaurer(c){
     e.g=x.g==='f'||x.g==='m'?x.g:null;
     e.notes=(Array.isArray(x.notes)?x.notes:[]).map(txtEntree).filter(Boolean);
     e.obs=(Array.isArray(x.obs)?x.obs:[]).map(txtEntree).filter(Boolean);
+    e.a=(Array.isArray(x.a)?x.a:[]).filter(k=>CRIT.some(c=>c[0]===k));
   }
   return{maj,ajout};
 }
@@ -784,7 +894,16 @@ document.getElementById('file').addEventListener('change',async ev=>{
   const f=ev.target.files[0]; ev.target.value=''; if(!f) return;
   try{
     if(f.size>30e6) throw new Error('Fichier trop volumineux.');
-    const j=JSON.parse(await f.text());
+    const texte=await f.text();
+    if(/\.csv$/i.test(f.name)||!/^\s*[{\[]/.test(texte)){
+      if(!NATIF) throw new Error('Les aménagements ne s\'importent que dans l\'appli Android.');
+      if(!DATA) throw new Error('Importe d\'abord le fichier d\'élèves.');
+      const r=importerAmen(texte); await sauver();
+      toast(r.n+' élève(s) avec aménagements · '+r.classes.join(', ')+(r.inconnus.length?' · non trouvés : '+r.inconnus.join(', '):''));
+      if(r.inconnus.length) setTimeout(()=>toast('Non trouvés : '+r.inconnus.join(', ')),2400);
+      return ecranAmen();
+    }
+    const j=JSON.parse(texte);
     if(j&&j.type==='trombi-sauvegarde'){ if(!NATIF) throw new Error('Les sauvegardes ne s\'ouvrent que dans l\'appli Android.'); return ecranRestaurer(j); }
     const d=valider(j);
     // reprise des notes, observations et corrections faites sur cet appareil
@@ -794,9 +913,9 @@ document.getElementById('file').addEventListener('change',async ev=>{
       for(const[c,arr] of Object.entries(d.classes)) for(const s of arr){
         if(!s.uid) s.uid=c+'|'+s.nom+'|'+s.prenom;
         const o=anc.get(s.uid); if(!o) continue; anc.delete(s.uid);
-        s.notes=o.notes; s.obs=o.obs; if(o.usage&&!s.usage) s.usage=o.usage; if(o.g) s.g=o.g; s.prenom=o.prenom; s.nom=o.nom; repris++;
+        s.notes=o.notes; s.obs=o.obs; s.a=o.a; if(o.usage&&!s.usage) s.usage=o.usage; if(o.g) s.g=o.g; s.prenom=o.prenom; s.nom=o.nom; repris++;
       }
-      for(const o of anc.values()) if((o.notes?.length||0)+(o.obs?.length||0)) perdus++;
+      for(const o of anc.values()) if((o.notes?.length||0)+(o.obs?.length||0)+(o.a?.length||0)) perdus++;
     }
     await DB.set('data',d); DATA=null; charger(d); lsSet(LS_SEL,SEL);
     toast(ELEVES.length+' élèves importés'+(repris?' · notes conservées':'')+(perdus?' · '+perdus+' élève(s) absents : notes perdues':'')); ecranAccueil();
@@ -804,18 +923,9 @@ document.getElementById('file').addEventListener('change',async ev=>{
 });
 
 /* ---------- démarrage ---------- */
-function migrer(){
-  if(lsGet('trombi.mig.usage1',false)) return false;
-  let ch=false;
-  for(const e of ELEVES){
-    if(e.cls==='5C'&&e.prenom==='Leo Deniz'&&!e.usage){e.usage='Deniz';ch=true}
-    if(e.cls==='5C'&&e.prenom==='Oleksandr'&&!e.usage){e.usage='Sacha';ch=true}
-  }
-  lsSet('trombi.mig.usage1',true); return ch;
-}
 (async()=>{
   if(NATIF) verrouiller();
-  try{const d=await DB.get('data'); if(d){charger(d);if(migrer())await sauver();ecranAccueil()} else ecranImport()}
+  try{const d=await DB.get('data'); if(d){charger(d);ecranAccueil()} else ecranImport()}
   catch{ecranImport('Stockage indisponible sur ce navigateur (mode privé ?).')}
   if(!NATIF&&'serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(()=>{});
 })();
