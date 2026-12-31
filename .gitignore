@@ -10,3 +10,10 @@ eleves-*.json
 # Clés de signature : jamais dans le dépôt
 *.jks
 *.keystore
+
+# Fabrication et essais
+trombi-web-*.zip
+tests/captures/
+__pycache__/
+*.csv
+trombi-sauvegarde-*.json

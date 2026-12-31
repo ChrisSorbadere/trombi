@@ -3,6 +3,12 @@ name: APK Android
 on:
   push:
     branches: [main]
+    paths: # l'interface seule passe par web.yml, sans nouvel APK
+      - 'android/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'capacitor.config.json'
+      - '.github/workflows/apk.yml'
   workflow_dispatch:
 
 permissions:
@@ -82,4 +88,5 @@ jobs:
           files: out/*.apk
           body: |
             **Installation sur le téléphone** : touche le fichier `.apk` ci-dessous, ouvre-le, puis autorise l'installation si Android le demande.
-            Les versions suivantes s'installent par-dessus, sans perdre les élèves importés ni la progression.
+            Exporte d'abord une sauvegarde depuis Trombi, puis installe par-dessus : **ne désinstalle pas**, cela effacerait tes données.
+            Ensuite, l'appli se met à jour toute seule.
