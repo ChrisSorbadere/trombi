@@ -9,7 +9,10 @@ def adb(*a, t=60):
 def sh(c): return adb('shell', c)
 journal = []
 def note(s): journal.append(s.replace('\n', ' | ')[:500]); print(s, flush=True)
-def fin():  # GitHub ne garde que 10 annotations par étape : tout regrouper
+def fin():
+    c = adb('logcat', '-d', '-b', 'crash'); c and note('plantage : ' + c[:480])
+    note('activité : ' + sh('dumpsys activity activities | grep -E "ResumedActivity|topResumed"')[:300]); note('démarrage : ' + ' | '.join(re.findall(r'.*(?:START u0|am_|Force stopping|has died|ANR).*trombi.*', adb('logcat', '-d'))[-6:])[-480:])
+    # GitHub ne garde que 10 annotations par étape : tout regrouper
     for i in range(0, len(journal), 6): print('::notice::' + ' ## '.join(journal[i:i + 6]), flush=True)
     sys.exit(not res or not all(res))
 def ok(n, v, d=''): res.append(bool(v)); note(('ok ' if v else 'ECHEC ') + n + ('' if v else ' -> ' + str(d)))
@@ -68,6 +71,6 @@ if not MAJ:
     sh('input text 1234'); sh('input keyevent 66'); time.sleep(4); ok('réouverture', attendre('5 élèves', 20), txt)
 else:
     note(adb('install', '/tmp/maj.apk', t=200)); ouvrir(); ok('version de départ', attendre('Ouvrir sans protection'), txt); toucher('Ouvrir sans protection'); v = os.environ['CIBLE']
-    ok('mise à jour sans APK, automatique, vers ' + v, attendre('Trombi v' + re.escape(v), 90), txt); time.sleep(14); sh(f'am force-stop {P}'); ouvrir(); toucher('Ouvrir sans protection', 20); ok('toujours en ' + v + ' après redémarrage', attendre('Trombi v' + re.escape(v), 30), txt)
+    ok('mise à jour sans APK, automatique, vers ' + v, attendre('Trombi v' + re.escape(v), 90), txt); time.sleep(14); sh(f'am force-stop {P}'); time.sleep(3); note('relance : ' + sh(f'am start -W -n {P}/.MainActivity')); time.sleep(6); toucher('Ouvrir sans protection', 20); ok('toujours en ' + v + ' après redémarrage', attendre('Trombi v' + re.escape(v), 30), txt)
 note('journal : ' + '\n'.join(re.findall(r'.*(?:AndroidRuntime|Uncaught|LiveUpdate).*', adb('logcat', '-d'))[-8:]))
 note(f'{sum(res)}/{len(res)} réussis'); fin()
