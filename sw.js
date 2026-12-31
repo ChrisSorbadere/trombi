@@ -3,8 +3,9 @@ const STATIC = ['./', './index.html', './manifest.json', './favicon.ico', './ico
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE_VERSION).then(c => c.addAll(STATIC)).then(() => self.skipWaiting()));
 });
+// Stockage partagé avec les autres applis de chrissorbadere.github.io : n'effacer que ses propres caches
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE_VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('trombi-') && k !== CACHE_VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', e => {
   const req = e.request;
